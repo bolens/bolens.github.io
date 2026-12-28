@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startBrowser } from './lib/cdp-browser.mjs';
 import { startSiteServer } from './lib/site-server.mjs';
-import { evaluate, navigate, waitFor, finishFiniteAnimations } from './lib/browser-test.mjs';
+import { evaluate, navigate, waitFor, finishFiniteAnimations, waitForFrames } from './lib/browser-test.mjs';
 
 const artifactDir = mkdtempSync(join(tmpdir(), '404-seasons-'));
 console.log('Season captures: ' + artifactDir);
@@ -68,6 +68,10 @@ try {
       for (const season of ['summer', 'autumn', 'winter']) {
         await evaluate(send, `portfolioWeather.setEnvironment({season:'${season}'})`);
         await finishFiniteAnimations(send, '#season-paint-proof');
+        // Finishing animations updates styles after the helper's frame wait.
+        // Let Chromium paint the new SVG instance before sampling its pixels.
+        assert.equal(await evaluate(send, 'document.documentElement.dataset.sceneSeason'), season);
+        await waitForFrames(send);
         const shot = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 150, height: 115, scale: 1 } });
         paints[season] = await evaluate(send, `new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>{const canvas=document.createElement('canvas');canvas.width=150;canvas.height=115;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);const d=ctx.getImageData(0,0,150,115).data;let ink=0,gold=0,green=0;for(let i=0;i<d.length;i+=4){if(Math.min(d[i],d[i+1],d[i+2])<220)ink++;if(d[i]>d[i+1]+12&&d[i+1]>d[i+2]+12)gold++;if(d[i+1]>d[i]+12)green++;}resolve({ink,gold,green})};image.onerror=reject;image.src='data:image/png;base64,${shot.data}'})`, { awaitPromise: true });
       }

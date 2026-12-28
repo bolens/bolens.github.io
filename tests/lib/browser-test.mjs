@@ -78,7 +78,8 @@ export async function finishFiniteAnimations(send, selector) {
 }
 
 export async function hoverElement(send, selector, timeout = 10_000) {
-  await evaluate(send, `(()=>{document.documentElement.style.scrollBehavior='auto';document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center',behavior:'auto'})})()`);
+  const center = () => evaluate(send, `(()=>{document.documentElement.style.scrollBehavior='auto';document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center',behavior:'auto'})})()`);
+  await center();
   await waitFor(send, `(()=>{const box=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return box.bottom>0&&box.top<innerHeight})()`, `${selector} visible after scroll`, timeout);
   const deadline = performance.now() + timeout;
   let lastHit = null;
@@ -94,6 +95,7 @@ export async function hoverElement(send, selector, timeout = 10_000) {
       if (stable) return;
     }
     await pause(pollInterval);
+    await center();
   }
   throw new Error(`timed out acquiring ${selector} hover after ${timeout}ms (last hit: ${lastHit ?? 'none'})`);
 }
