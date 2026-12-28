@@ -1,5 +1,5 @@
 import { startBrowser } from './lib/cdp-browser.mjs';
-import { navigate, evaluate, finishFiniteAnimations, waitFor, freezeAnimationClock, waitForFrames } from './lib/browser-test.mjs';
+import { navigate, evaluate, hoverElement, finishFiniteAnimations, waitFor, freezeAnimationClock, waitForFrames } from './lib/browser-test.mjs';
 
 const browser = await startBrowser();
 const { send } = browser;
@@ -57,6 +57,24 @@ try {
 
   const focused = await evaluate(send, `(()=>{const input=document.createElement('input');document.body.append(input);input.focus();return {document:document.hasFocus(),active:document.activeElement===input,pseudo:input.matches(':focus')}})()`);
   if (!focused.document || !focused.active || !focused.pseudo) throw new Error('debugger target focus does not match CSS focus state');
+
+  // Reproduce a layout shift that leaves the target visible behind a fixed header.
+  await evaluate(send, `(() => {
+    document.body.style.cssText = 'height:400vh;overflow-anchor:none';
+    const header = document.createElement('header');
+    header.style.cssText = 'position:fixed;inset:0 0 auto;height:70px;z-index:10';
+    const target = document.createElement('button');
+    target.id = 'shifted';
+    target.style.cssText = 'position:absolute;top:200vh;left:30px;height:20px;width:80px';
+    document.body.append(header, target);
+    target.scrollIntoView = (options) => {
+      delete target.scrollIntoView;
+      target.scrollIntoView(options);
+      window.scrollBy(0, target.getBoundingClientRect().top - 20);
+      if (document.elementFromPoint(50, 30) !== header) throw new Error('expected header to cover target');
+    };
+  })()`);
+  await hoverElement(send, '#shifted', 2000);
 
   await freezeAnimationClock(send);
   await evaluate(send, `window.heldEffect=document.querySelector('.inside').animate([{opacity:0},{opacity:1}],{duration:500});`);
